@@ -1,0 +1,60 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><title>キッチン管理</title><style>
+body{font-family:sans-serif;padding:15px;max-width:750px;margin:auto}
+.sb{padding:14px;font-size:17px;background:#28a745;color:#fff;border:none;border-radius:6px;width:100%;font-weight:bold;margin-bottom:15px}
+.gd{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:15px}
+.tc{border:2px solid #ccc;border-radius:8px;padding:10px;background:#f8f9fa}.act{border-color:#007bff;background:#e7f3ff}.pau{border-color:#ffc107;background:#fff8e1}.end{border-color:#dc3545;background:#ffe6e6}
+.tb{padding:6px;font-size:12px;border:none;border-radius:4px;font-weight:bold;margin:2px;color:#fff}
+.bp{background:#f3e8ff;border:2px solid #6f42c1;padding:15px;border-radius:8px;margin-bottom:15px}
+.oc{border:2px solid #333;padding:12px;margin-bottom:8px;border-radius:8px;background:#fffbe6;display:flex;justify-content:space-between;align-items:center}
+.call{background:#ffe6e6;border-color:#d9534f}.bill{background:#e8daff;border-color:#6f42c1}.unav{background:#f8d7da;border-color:#dc3545;color:#721c24}.done{background:#e9ecef;color:#6c757d}
+</style></head><body>
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:10px 0">🍽️ キッチン注文・全端末管理</h2><span style="background:#fff3cd;border:1px solid #ffc107;padding:4px 10px;border-radius:6px;font-size:13px;font-weight:bold;color:#856404">🔑 開始PIN: 1234</span></div>
+<button id="sb" class="sb" onclick="enSnd()">🔇 タップして音楽・音声をオンにする</button>
+<div id="tg" class="gd"></div>
+<div class="bp"><b>💳 お会計送信</b> <select id="bt" onchange="fc()"><option value="1">1番端末</option><option value="2">2番端末</option><option value="3">3番端末</option><option value="4">4番端末</option><option value="5">5番端末</option><option value="6">6番端末</option></select>
+<button onclick="fc()" style="padding:5px 8px;background:#17a2b8;color:#fff;border:none;border-radius:4px">💰 金額セット</button><br><br>
+<label><input type="radio" name="reg" value="1" checked>1番レジ</label> <label><input type="radio" name="reg" value="2">2番レジ</label> <label><input type="radio" name="reg" value="3">3番レジ</label><br><br>
+<input type="number" id="pi" placeholder="金額" style="font-size:18px;padding:6px;width:130px"> 円 <button onclick="sndP()" style="padding:8px 14px;background:#6f42c1;color:#fff;border:none;border-radius:4px;font-weight:bold">送信</button>
+<div id="bs" style="color:#4a148c;font-weight:bold;margin-top:6px"></div></div>
+<div id="od"></div>
+
+<script src="/socket.io/socket.io.js"></script><script>
+const sk=io(),od=document.getElementById("od"),tg=document.getElementById("tg"); let ac=null,allT={};
+sk.on("connect",()=>sk.emit("request sync"));
+function fc(){const t=allT[document.getElementById("bt").value];if(t)document.getElementById("pi").value=t.totalAmount||0}
+sk.on("state sync",d=>{
+  allT=d.tables; tg.innerHTML="";
+  for(let i=1;i<=6;i++){
+    const t=allT[i],m=String(Math.floor(t.remainingSeconds/60)).padStart(2,"0"),s=String(t.remainingSeconds%60).padStart(2,"0");
+    let c="tc",st="待機中",tm="60:00",gi="未開始",pi="";
+    if(t.isStarted){gi="大人"+t.adults+"名/子供"+t.children+"名";pi="大"+t.adultQty+"・子"+t.childQty+" ("+t.totalAmount+"円)";if(t.remainingSeconds<=0){c+=" end";st="終了";tm="00:00"}else if(t.isPaused){c+=" pau";st="停止中";tm=m+":"+s}else{c+=" act";st="利用中";tm=m+":"+s}}
+    const box=document.createElement("div"); box.className=c;
+    box.innerHTML="<b>"+i+"番端末</b> ("+st+")<br><small style='color:#004085;font-weight:bold'>"+gi+"</small><br><small style='color:#d9534f;font-weight:bold'>"+pi+"</small><br><b style='font-size:18px'>⏳ "+tm+"</b><br>";
+    const b1=document.createElement("button");b1.className="tb";b1.style.cssText="background:#e83e8c;width:100%";b1.textContent="🚫 お出しできません";b1.onclick=()=>sk.emit("call pickup",{table:i,orderId:""});
+    const b2=document.createElement("button");b2.className="tb";b2.style.background=t.isPaused?"#28a745":"#ffc107";b2.textContent=t.isPaused?"▶️ 再開":"⏸️ 停止";b2.onclick=()=>sk.emit("toggle pause",i);
+    const b3=document.createElement("button");b3.className="tb";b3.style.background="#dc3545";b3.textContent="🔄 リセット";b3.onclick=()=>{if(confirm(i+"番をリセット？"))sk.emit("reset table",i)};
+    box.append(b1,b2,b3); tg.appendChild(box);
+  }
+  od.innerHTML="";
+  d.orders.forEach(o=>{
+    const tn=o.table||"1",ic=o.item.indexOf("スタッフ")!==-1,ib=o.item.indexOf("お会計")!==-1,iu=o.status==="unav_notice";
+    const c=document.createElement("div"); c.className="oc"+(iu?" unav":(ic?" call":(ib?" bill":(o.status==="delivered"?" done":(o.status==="unavailable"?" unav":"")))));
+    const qt=o.isOrder?" <small style='color:#d9534f'>[大"+(o.adultQty||0)+"/子"+(o.childQty||0)+"]</small>":"";
+    const wn=o.warn?" <b style='background:#dc3545;color:#fff;padding:2px 6px;border-radius:4px;font-size:12px'>"+o.warn+"</b>":"";
+    const l=document.createElement("div"); l.innerHTML="<span style='background:#007bff;color:#fff;padding:2px 6px;border-radius:4px;font-size:13px'>"+tn+"番</span> <b>"+o.item+"</b>"+qt+wn+"<br><small>"+o.time+"</small>";
+    const r=document.createElement("div");
+    if(!iu){
+      if(o.isOrder){const pb=document.createElement("button");pb.className="tb";pb.style.background="#e83e8c";pb.textContent="🚫 不可";pb.disabled=o.status==="unavailable";pb.onclick=()=>sk.emit("call pickup",{table:tn,orderId:o.id});r.appendChild(pb)}
+      const db=document.createElement("button");db.className="tb";db.style.background=o.status==="delivered"?"#28a745":"#007bff";db.textContent=o.status==="delivered"?"✅済":(o.status==="unavailable"?"❌不可":"完了にする");db.disabled=(o.status==="delivered"||o.status==="unavailable");db.onclick=()=>sk.emit("mark delivered",o.id);r.appendChild(db);
+    }
+    c.append(l,r); od.appendChild(c);
+  });
+});
+sk.on("receive pickup",d=>{tn(150,0,0.2,"sawtooth");tn(120,0.25,0.2,"sawtooth");setTimeout(()=>spk(d.table+"番端末へ、料理をお出しできませんと通知しました"),500)});
+function enSnd(){const A=window.AudioContext||window.webkitAudioContext;if(!ac)ac=new A();if(ac.state==="suspended")ac.resume();mel();spk("通知音をオンにしました");document.getElementById("sb").textContent="🔊 音声オン（待機中）";document.getElementById("sb").style.background="#6c757d"}
+function tn(f,t,d,tp){if(!ac)return;if(ac.state==="suspended")ac.resume();const n=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.type=tp;o.frequency.setValueAtTime(f,n+t);g.gain.setValueAtTime(0.5,n+t);g.gain.exponentialRampToValueAtTime(0.01,n+t+d);o.connect(g);g.connect(ac.destination);o.start(n+t);o.stop(n+t+d)}
+function mel(){tn(523,0,0.2,"triangle");tn(659,0.2,0.2,"triangle");tn(784,0.4,0.2,"triangle");tn(1046,0.6,0.4,"triangle")}
+function spk(t){if("speechSynthesis"in window){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="ja-JP";speechSynthesis.speak(u)}}
+function sndP(){const i=document.getElementById("pi"),t=document.getElementById("bt").value,r=document.querySelector("input[name=reg]:checked").value;if(i.value>0){sk.emit("send bill",{table:t,amount:i.value,register:r});document.getElementById("bs").textContent=t+"番へ "+r+"番レジ・"+i.value+"円を送信しました";i.value=""}}
+sk.on("receive order",d=>{const t=d.table||"1";if(d.item.indexOf("スタッフ")!==-1){mel();setTimeout(()=>spk(t+"番端末からスタッフをよんでいます"),1100)}else if(d.item.indexOf("お会計")!==-1){tn(659,0,0.4,"sine");setTimeout(()=>spk(t+"番端末からお会計のお願いです"),500)}else{tn(659,0,0.4,"sine")}});
+</script></body></html>

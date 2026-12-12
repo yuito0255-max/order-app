@@ -1,0 +1,83 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>注文画面</title><style>
+body{font-family:sans-serif;padding:15px;max-width:420px;margin:auto}
+.st{text-align:center;padding:20px;border:2px solid #007bff;border-radius:12px;background:#f0f8ff}
+select{width:100%;padding:10px;font-size:18px;font-weight:bold;margin:10px 0}
+.row{background:#fff;border:1px solid #b8daff;border-radius:8px;padding:10px;margin:8px 0;display:flex;justify-content:space-between;align-items:center}
+.cb{width:36px;height:36px;font-size:20px;border-radius:50%;border:none;background:#007bff;color:#fff;font-weight:bold}
+.mb{width:100%;padding:15px;margin:6px 0;font-size:17px;border-radius:6px;border:none;font-weight:bold;color:#fff}
+.pin-box{background:#fff3cd;border:2px solid #ffc107;border-radius:8px;padding:12px;margin:12px 0}
+.pin-inp{width:150px;padding:10px;font-size:22px;text-align:center;letter-spacing:6px;border:2px solid #856404;border-radius:6px;font-weight:bold}
+.bar{display:flex;justify-content:space-between;background:#222;color:#fff;padding:12px;border-radius:8px;margin-bottom:8px}
+.gb{background:#e7f3ff;padding:8px 12px;border-radius:6px;font-size:14px;font-weight:bold;margin-bottom:10px;display:flex;justify-content:space-between;color:#004085}
+.bn{display:none;padding:12px;border-radius:8px;text-align:center;margin-bottom:10px;font-weight:bold}
+.hi{border:1px solid #ddd;padding:10px;margin-bottom:6px;border-radius:6px;display:flex;justify-content:space-between;align-items:center}
+</style></head><body>
+<div id="sc" class="st"><h2>🍽️ 食べ放題（60分制）</h2>
+<p style="font-size:13px;color:#555;margin:4px 0">🔒 スタッフが端末番号と人数を設定して開始します</p>
+<select id="ts" onchange="chg()"><option value="1">1番端末</option><option value="2">2番端末</option><option value="3">3番端末</option><option value="4">4番端末</option><option value="5">5番端末</option><option value="6">6番端末</option></select>
+<div class="row"><span><b>👨 大人</b> (1品220円)</span><div><button class="cb" onclick="ap('a',-1)">－</button> <b id="adP">1</b>名 <button class="cb" onclick="ap('a',1)">＋</button></div></div>
+<div class="row"><span><b>🧒 子供</b> (1品150円)</span><div><button class="cb" onclick="ap('c',-1)">－</button> <b id="chP">0</b>名 <button class="cb" onclick="ap('c',1)">＋</button></div></div>
+<div class="pin-box"><div style="font-size:13px;font-weight:bold;color:#856404;margin-bottom:6px">🔑 スタッフ用暗証番号</div><input type="password" id="pinInp" class="pin-inp" inputmode="numeric" maxlength="4" placeholder="****"></div>
+<button class="mb" style="background:#28a745" onclick="go()">🚀 認証して注文を開始する</button></div>
+
+<div id="ap" style="display:none">
+<div class="bar"><span id="tg" style="background:#007bff;padding:3px 10px;border-radius:4px">1番端末</span><b id="tm" style="font-size:19px">⏳ 60:00</b></div>
+<div id="gb" class="gb"></div>
+<div id="bno" class="bn" style="background:#ffe6e6;border:2px solid #dc3545;color:#721c24">🙇 申し訳ございません。お料理をお出しできません。<br><button style="margin-top:6px;padding:6px 12px" onclick="this.parentElement.style.display='none'">閉じる</button></div>
+<div id="bpa" class="bn" style="background:#fff3cd;color:#856404">⏸️ 一時停止中です</div>
+<div id="blk" class="bn" style="background:#ffe6e6;color:#a94442">⏰ 60分終了しました</div>
+<button class="mb" style="background:#ff9800" onclick="snd('🔔 スタッフをよんでいます',false,0,0)">🔔 スタッフを呼ぶ</button>
+<button class="mb" style="background:#6f42c1" onclick="reqBl()">💳 お会計をお願いする</button>
+<div id="bx" style="display:none;margin:10px 0;padding:15px;background:#f3e8ff;border:2px solid #6f42c1;border-radius:8px;text-align:center"><b id="ri"></b><div id="ba" style="font-size:28px;font-weight:bold;color:#4a148c"></div><small style="color:#d9534f">※お支払いは【現金のみ】</small></div>
+<textarea id="ci" rows="3" style="width:100%;padding:10px;font-size:16px;box-sizing:border-box;margin:8px 0" placeholder="メニュー名を入力"></textarea>
+<div id="rowA" class="row"><span>👨 大人 (220円)</span><div><button class="cb" onclick="aq('a',-1)">－</button> <b id="aqN">1</b>品 <button class="cb" onclick="aq('a',1)">＋</button></div></div>
+<div id="rowC" class="row"><span>🧒 子供 (150円) <small id="maxC" style="color:#666"></small></span><div><button class="cb" onclick="aq('c',-1)">－</button> <b id="cqN">0</b>品 <button class="cb" onclick="aq('c',1)">＋</button></div></div>
+<button id="sb" class="mb" style="background:#007bff" onclick="sndC()">注文を送信する</button>
+<p id="st" style="color:green;font-weight:bold"></p><div id="hl"></div></div>
+
+<script src="/socket.io/socket.io.js"></script><script>
+const sk=io(); let mt=String(localStorage.getItem("mt")||"1"),ad=1,ch=0,aQ=1,cQ=0,all={},ords=new Array();
+document.getElementById("ts").value=mt; sk.on("connect",()=>sk.emit("request sync"));
+function ap(t,d){if(t==="a")ad=Math.max(0,ad+d);else ch=Math.max(0,ch+d);document.getElementById("adP").textContent=ad;document.getElementById("chP").textContent=ch}
+function aq(t,d){
+  const s=all[mt]||{adults:1,children:0};
+  if(t==="a"){if(s.adults===0)return;aQ=Math.max(0,aQ+d)}
+  else{if(s.children===0)return;cQ=Math.min(s.children,Math.max(0,cQ+d))}
+  document.getElementById("aqN").textContent=aQ;document.getElementById("cqN").textContent=cQ;rnd();
+}
+function chg(){mt=document.getElementById("ts").value;localStorage.setItem("mt",mt);sk.emit("request sync");rnd()}
+function go(){
+  if(ad+ch===0)return alert("人数を選択してください");
+  const pin=document.getElementById("pinInp").value.trim();
+  if(!pin)return alert("スタッフ用暗証番号を入力してください");
+  mt=document.getElementById("ts").value;localStorage.setItem("mt",mt);
+  aQ=ad>0?1:0;cQ=(ad===0&&ch>0)?1:0;document.getElementById("aqN").textContent=aQ;document.getElementById("cqN").textContent=cQ;
+  sk.emit("start session",{table:mt,adults:ad,children:ch,pin:pin});
+  document.getElementById("pinInp").value="";
+}
+sk.on("pin error",msg=>alert(msg));
+function reqBl(){const s=all[mt];snd("💳 お会計のお願い（現金・計"+(s?s.totalAmount:0)+"円）",false,0,0)}
+sk.on("state sync",d=>{all=d.tables;ords=d.orders;rnd()});
+function rnd(){
+  const s=all[mt]; if(!s)return; document.getElementById("tg").textContent=mt+"番端末";
+  document.getElementById("sc").style.display=s.isStarted?"none":"block"; document.getElementById("ap").style.display=s.isStarted?"block":"none";
+  document.getElementById("rowA").style.display=s.adults>0?"flex":"none";
+  document.getElementById("rowC").style.display=s.children>0?"flex":"none";
+  if(s.children>0)document.getElementById("maxC").textContent="(1回最大"+s.children+"品)";
+  if(s.adults===0)aQ=0; if(s.children===0)cQ=0;
+  document.getElementById("aqN").textContent=aQ; document.getElementById("cqN").textContent=cQ;
+  document.getElementById("gb").innerHTML="<span>👨大人"+s.adults+"名 / 🧒子供"+s.children+"名</span><span>計"+(s.adultQty+s.childQty)+"品 / "+s.totalAmount+"円</span>";
+  const m=String(Math.floor(s.remainingSeconds/60)).padStart(2,"0"),sc=String(s.remainingSeconds%60).padStart(2,"0"),tm=document.getElementById("tm"),ci=document.getElementById("ci"),sb=document.getElementById("sb");
+  document.getElementById("blk").style.display=s.remainingSeconds<=0?"block":"none"; document.getElementById("bpa").style.display=(s.remainingSeconds>0&&s.isPaused)?"block":"none";
+  if(s.remainingSeconds<=0){tm.textContent="⏰ 00:00";ci.disabled=true;sb.disabled=true;sb.textContent="🔒 受付終了"}
+  else if(s.isPaused){tm.textContent="⏸️ "+m+":"+sc;ci.disabled=true;sb.disabled=true;sb.textContent="⏸️ 一時停止中"}
+  else{tm.textContent="⏳ "+m+":"+sc;ci.disabled=false;sb.disabled=false;sb.textContent="注文を送信（"+(aQ+cQ)+"品 / "+((aQ*220)+(cQ*150))+"円）"}
+  document.getElementById("bx").style.display=s.bill?"block":"none";
+  if(s.bill){document.getElementById("ri").textContent=s.bill.register+"番レジ へお越しください";document.getElementById("ba").textContent=s.bill.amount+" 円"}
+  document.getElementById("hl").innerHTML=ords.filter(x=>String(x.table)===mt&&x.isOrder).map(o=>'<div class="hi"><div><b>'+o.item+'</b> <small>(大'+o.adultQty+'/子'+o.childQty+')</small><br><small>'+o.time+'</small></div><span>'+(o.status==="delivered"?"✅配送済":(o.status==="unavailable"?"❌不可":"準備中"))+'</span></div>').join("");
+}
+function snd(it,iso,a,c){const s=all[mt];if(iso&&(!s||s.remainingSeconds<=0||s.isPaused))return;sk.emit("new order",{id:"o-"+Date.now(),table:mt,item:it,adultQty:a,childQty:c,time:new Date().toLocaleTimeString(),isOrder:iso});document.getElementById("st").textContent=iso?"注文送信完了！":it}
+function sndC(){const i=document.getElementById("ci");if(!i.value.trim()||aQ+cQ===0)return alert("メニュー名と品数を入力してください");snd(i.value.trim(),true,aQ,cQ);i.value="";const s=all[mt];aQ=(s&&s.adults>0)?1:0;cQ=(s&&s.adults===0&&s.children>0)?1:0;rnd()}
+sk.on("receive pickup",d=>{if(String(d.table)===mt){document.getElementById("bno").style.display="block";if("speechSynthesis"in window){const u=new SpeechSynthesisUtterance("申し訳ございません。お料理をお出しできません");u.lang="ja-JP";speechSynthesis.speak(u)}}});
+sk.on("table reset",t=>{if(String(t)===mt){document.getElementById("bno").style.display="none";document.getElementById("st").textContent=""}});
+</script></body></html>
